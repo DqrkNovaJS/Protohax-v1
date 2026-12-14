@@ -19,8 +19,12 @@ class RelayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val host = intent?.getStringExtra("host") ?: return START_NOT_STICKY
+        if (intent == null) return START_NOT_STICKY
+        // Servidor opcional: sin él, la VPN detecta sola a qué servidor te unes y el relay se redirige.
+        val host = intent.getStringExtra("host")?.trim()?.takeIf { it.isNotEmpty() }
         val port = intent.getIntExtra("port", 19132)
+        val initialRemote =
+            if (host != null) PornoHaxAddress(host, port) else PornoHaxAddress("127.0.0.1", 19132)
         val gamePackage = intent.getStringExtra("package") ?: "com.mojang.minecraftpe"
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("relay", "Relay", NotificationManager.IMPORTANCE_LOW))
@@ -35,7 +39,7 @@ class RelayService : Service() {
                 relay?.disconnect()
                 val r = captureGamePacket(
                     localAddress = PornoHaxAddress("127.0.0.1", 19132),
-                    remoteAddress = PornoHaxAddress(host, port)
+                    remoteAddress = initialRemote
                 ) {
                     listeners.add(AutoCodecPacketListener(this))
                     listeners.add(
@@ -47,7 +51,7 @@ class RelayService : Service() {
                 }
                 relay = r
                 PornoHaxVpnService.serverDetected = { h, p -> r.retarget(PornoHaxAddress(h, p)) }
-                PornoHaxVpnService.start(this, listOf(host), 19132, gamePackage)
+                PornoHaxVpnService.start(this, listOfNotNull(host), 19132, gamePackage)
             }.onFailure { android.util.Log.e("Relay", "start failed", it); stopSelf() }
         }
         return START_NOT_STICKY

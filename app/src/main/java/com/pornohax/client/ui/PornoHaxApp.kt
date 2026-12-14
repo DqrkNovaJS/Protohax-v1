@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -46,7 +45,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.DpOffset
@@ -190,8 +188,6 @@ private fun DashboardScreen(host: UiHost, onMenu: (() -> Unit)?, goAccounts: () 
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var pkg by remember { mutableStateOf(prefs.getString("app_pkg", null)) }
-    var serverHost by remember { mutableStateOf(prefs.getString("server_host", "") ?: "") }
-    var serverPort by remember { mutableStateOf(prefs.getString("server_port", "19132") ?: "19132") }
     var menuOpen by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
@@ -234,36 +230,6 @@ private fun DashboardScreen(host: UiHost, onMenu: (() -> Unit)?, goAccounts: () 
                         )
                     }
                 }
-                // Extra respecto a las capturas: servidor al que entra el relay.
-                InfoCard {
-                    Column {
-                        Text("Server", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = serverHost,
-                                onValueChange = {
-                                    serverHost = it
-                                    prefs.edit().putString("server_host", it).apply()
-                                },
-                                label = { Text("Address") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedTextField(
-                                value = serverPort,
-                                onValueChange = {
-                                    serverPort = it.filter { c -> c.isDigit() }.take(5)
-                                    prefs.edit().putString("server_port", serverPort).apply()
-                                },
-                                label = { Text("Port") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.width(110.dp),
-                            )
-                        }
-                    }
-                }
                 Spacer(Modifier.height(88.dp))
             }
         }
@@ -274,11 +240,10 @@ private fun DashboardScreen(host: UiHost, onMenu: (() -> Unit)?, goAccounts: () 
                     host.disconnect()
                 } else {
                     val selected = pkg
-                    val h = serverHost.trim()
-                    when {
-                        selected == null -> Toast.makeText(ctx, "Select an application first", Toast.LENGTH_SHORT).show()
-                        h.isEmpty() -> Toast.makeText(ctx, "Enter a server address", Toast.LENGTH_SHORT).show()
-                        else -> host.connect(h, serverPort.toIntOrNull() ?: 19132, selected)
+                    if (selected == null) {
+                        Toast.makeText(ctx, "Select an application first", Toast.LENGTH_SHORT).show()
+                    } else {
+                        host.connect(selected)
                     }
                 }
             },

@@ -4,7 +4,7 @@ package com.pornohax.client.ui
 interface UiHost {
     val hasAccount: Boolean
     val connected: Boolean
-    fun connect(host: String, port: Int, pkg: String)
+    fun connect(pkg: String)
     fun disconnect()
     fun login()
     fun logout()

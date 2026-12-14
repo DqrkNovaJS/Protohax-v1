@@ -26,14 +26,14 @@ class MainActivity : ComponentActivity(), UiHost {
     override var connected: Boolean by mutableStateOf(false)
 
     private var connectStartedAt = 0L
-    private var pending: Triple<String, Int, String>? = null
+    private var pending: String? = null
     private var loginDialog: Dialog? = null
 
     private val vpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val p = pending
             pending = null
-            if (result.resultCode == RESULT_OK && p != null) startRelay(p.first, p.second, p.third)
+            if (result.resultCode == RESULT_OK && p != null) startRelay(p)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,22 +54,20 @@ class MainActivity : ComponentActivity(), UiHost {
 
     // ── Conexión ──
 
-    override fun connect(host: String, port: Int, pkg: String) {
+    override fun connect(pkg: String) {
         val ask = VpnService.prepare(this)
         if (ask != null) {
-            pending = Triple(host, port, pkg)
+            pending = pkg
             vpnPermission.launch(ask)
         } else {
-            startRelay(host, port, pkg)
+            startRelay(pkg)
         }
     }
 
-    private fun startRelay(host: String, port: Int, pkg: String) {
+    private fun startRelay(pkg: String) {
+        // Sin servidor: la VPN detecta automáticamente a cuál te unes.
         startForegroundService(
-            Intent(this, RelayService::class.java)
-                .putExtra("host", host)
-                .putExtra("port", port)
-                .putExtra("package", pkg)
+            Intent(this, RelayService::class.java).putExtra("package", pkg)
         )
         connectStartedAt = System.currentTimeMillis()
         connected = true
