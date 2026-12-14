@@ -53,16 +53,16 @@ abstract class AbstractInventory(val containerId: Int) {
 				if (dst == ItemData.AIR) {
 					it.requests.add(ItemStackRequest(serverAuthoritative,
 						arrayOf(PlaceAction(src.count,
-							ItemStackRequestSlotData(getSlotTypeFromInventoryId(sourceInfo.first, sourceSlot), sourceInfo.second, src.netId),
-							ItemStackRequestSlotData(getSlotTypeFromInventoryId(destinationInfo.first, destinationSlot), destinationInfo.second, dst.netId)
+							ItemStackRequestSlotData(getSlotTypeFromInventoryId(sourceInfo.first, sourceSlot), sourceInfo.second, src.netId, org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName(getSlotTypeFromInventoryId(sourceInfo.first, sourceSlot), null)),
+							ItemStackRequestSlotData(getSlotTypeFromInventoryId(destinationInfo.first, destinationSlot), destinationInfo.second, dst.netId, org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName(getSlotTypeFromInventoryId(destinationInfo.first, destinationSlot), null))
 						)),
 						arrayOf(), null
 					))
 				} else {
 					it.requests.add(ItemStackRequest(serverAuthoritative,
 						arrayOf(SwapAction(
-							ItemStackRequestSlotData(getSlotTypeFromInventoryId(sourceInfo.first, sourceSlot), sourceInfo.second, src.netId),
-							ItemStackRequestSlotData(getSlotTypeFromInventoryId(destinationInfo.first, destinationSlot), destinationInfo.second, dst.netId)
+							ItemStackRequestSlotData(getSlotTypeFromInventoryId(sourceInfo.first, sourceSlot), sourceInfo.second, src.netId, org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName(getSlotTypeFromInventoryId(sourceInfo.first, sourceSlot), null)),
+							ItemStackRequestSlotData(getSlotTypeFromInventoryId(destinationInfo.first, destinationSlot), destinationInfo.second, dst.netId, org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName(getSlotTypeFromInventoryId(destinationInfo.first, destinationSlot), null))
 						)),
 						arrayOf(), null
 					))
@@ -114,7 +114,7 @@ abstract class AbstractInventory(val containerId: Int) {
             ItemStackRequestPacket().also {
 				val item = content[slot]
                 it.requests.add(ItemStackRequest(serverAuthoritative,
-                    arrayOf(DropAction(item.count, ItemStackRequestSlotData(getSlotTypeFromInventoryId(info.first, slot), info.second, item.netId), false)),
+                    arrayOf(DropAction(item.count, ItemStackRequestSlotData(getSlotTypeFromInventoryId(info.first, slot), info.second, item.netId, org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName(getSlotTypeFromInventoryId(info.first, slot), null)), false)),
                     arrayOf(), null
                 ))
             }

@@ -183,7 +183,7 @@ class EntityLocalPlayer(private val session: GameSession, override val eventMana
 			soundServerAuthoritative = false
 			hasSetEntityId = false
 
-			packet.chain.forEach {
+			(packet.authPayload as? org.cloudburstmc.protocol.bedrock.data.auth.CertificateChainPayload)?.chain?.forEach {
 				val chainBody = jwtPayload(it) ?: return@forEach
 				if (chainBody.has("extraData")) {
 					val extraData = chainBody.getAsJsonObject("extraData")

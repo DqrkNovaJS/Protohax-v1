@@ -155,7 +155,7 @@ class GameSession : MinecraftRelayPacketListener {
 		sendPacketToClient(TextPacket().apply {
 			type = TextPacket.Type.RAW
 			isNeedsTranslation = false
-			message = "[$COLORED_NAME] $msg"
+			setMessage("[$COLORED_NAME] $msg")
 			xuid = ""
 			sourceName = ""
 		})
