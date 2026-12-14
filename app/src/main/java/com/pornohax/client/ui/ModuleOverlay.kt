@@ -14,7 +14,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.TextView
+import com.pornohax.client.R
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -37,19 +42,29 @@ class ModuleOverlay(private val context: Context) {
     private var panel: View? = null
     private var owner: OverlayOwner? = null
     private val shortcuts = LinkedHashMap<CheatModule, TextView>()
+    private val hud = LinkedHashMap<HudItem, TextView>()
 
     /** Mantiene el color de los atajos al día (p. ej. si activas algo por comando). */
     private val refresh = object : Runnable {
         override fun run() {
             shortcuts.forEach { (module, view) -> paint(view, module.state) }
+            hud.forEach { (item, view) -> view.text = hudText(item) }
             main.postDelayed(this, 500)
         }
     }
 
     fun show() {
         if (bubble != null || !Settings.canDrawOverlays(context)) return
-        val view = floatingView("PH")
-        paint(view, true)
+        val view = ImageView(context).apply {
+            setImageResource(R.drawable.icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val size = (56 * resources.displayMetrics.density).toInt()
+            minimumWidth = size
+            minimumHeight = size
+            maxWidth = size
+            maxHeight = size
+            adjustViewBounds = true
+        }
         addFloating(view, 24, 200) { openPanel() }
         bubble = view
         main.post(refresh)
@@ -62,6 +77,8 @@ class ModuleOverlay(private val context: Context) {
         bubble = null
         shortcuts.values.forEach { remove(it) }
         shortcuts.clear()
+        hud.values.forEach { remove(it) }
+        hud.clear()
     }
 
     /** Activa o desactiva sin tumbar la app si el módulo falla (p. ej. sin servidor todavía). */
@@ -84,6 +101,57 @@ class ModuleOverlay(private val context: Context) {
         }
     }
 
+    private fun hudText(item: HudItem) = when (item) {
+        HudItem.Watermark -> "PornoHax"
+        HudItem.Modules -> PornoHax.modules.filter { it.state }.joinToString("\n") { it.name }.ifEmpty { " " }
+        HudItem.Clock -> SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    }
+
+    private fun hudParams(x: Int, y: Int) = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        this.x = x
+        this.y = y
+        alpha = 0.8f // Android 12+ bloquea toques a través de ventanas más opacas.
+    }
+
+    private fun setHud(item: HudItem, enabled: Boolean) {
+        if (!enabled) {
+            hud.remove(item)?.let { remove(it) }
+        } else if (item !in hud) {
+            val view = TextView(context).apply {
+                textSize = 16f
+                setTextColor(0xFFEADDFF.toInt())
+                setShadowLayer(4f, 1f, 1f, 0xFF000000.toInt())
+                text = hudText(item)
+            }
+            runCatching { wm.addView(view, hudParams(400, 40 + item.ordinal * 70)) }
+                .onSuccess { hud[item] = view }
+        }
+    }
+
+    /** Cierra el panel y deja arrastrar el HUD; un toque sobre un elemento lo fija. */
+    private fun editHud() {
+        if (hud.isEmpty()) return
+        closePanel()
+        hud.values.toList().forEach { view ->
+            val old = view.layoutParams as WindowManager.LayoutParams
+            remove(view)
+            view.setBackgroundColor(0x885F578F.toInt())
+            addFloating(view, old.x, old.y) {
+                val now = view.layoutParams as WindowManager.LayoutParams
+                view.setBackgroundColor(0)
+                view.setOnTouchListener(null)
+                runCatching { wm.updateViewLayout(view, hudParams(now.x, now.y)) }
+            }
+        }
+    }
+
     private fun openPanel() {
         if (panel != null) return
         val newOwner = OverlayOwner()
@@ -92,12 +160,15 @@ class ModuleOverlay(private val context: Context) {
             setViewTreeSavedStateRegistryOwner(newOwner)
             setContent {
                 PornoHaxTheme {
-                    ModulePanel(
+                    ClickGui(
                         modules = PornoHax.modules,
                         onToggle = ::toggle,
                         hasShortcut = { it in shortcuts },
                         onShortcut = ::setShortcut,
                         onClose = ::closePanel,
+                        hasHud = { it in hud },
+                        onHud = ::setHud,
+                        onEditHud = ::editHud,
                     )
                 }
             }

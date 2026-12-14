@@ -1,8 +1,10 @@
 package com.pornohax.client.ui
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 /** Esquema oscuro morado (igual al de las capturas). */
@@ -35,5 +37,7 @@ val DrawerColor = Color(0xFF313033)
 
 @Composable
 fun PornoHaxTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = PornoHaxDark, content = content)
+    MaterialTheme(colorScheme = PornoHaxDark) {
+        CompositionLocalProvider(LocalContentColor provides PornoHaxDark.onBackground, content = content)
+    }
 }

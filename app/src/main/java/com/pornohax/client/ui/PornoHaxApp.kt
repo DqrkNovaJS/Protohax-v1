@@ -1,6 +1,15 @@
 package com.pornohax.client.ui
 
 import android.content.Context
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.drawable.toBitmap
+import com.pornohax.client.R
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
@@ -74,7 +83,6 @@ private enum class Dest(val label: String, val off: ImageVector, val on: ImageVe
 
 @Composable
 fun PornoHaxApp(host: UiHost) {
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
     var dest by rememberSaveable { mutableStateOf(Dest.Dashboard) }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -83,7 +91,7 @@ fun PornoHaxApp(host: UiHost) {
         dest = d
         scope.launch { drawerState.close() }
     }
-    val onMenu: (() -> Unit)? = if (wide) null else ({ scope.launch { drawerState.open() } })
+    val onMenu: (() -> Unit)? = null
 
     val content: @Composable () -> Unit = {
         when (dest) {
@@ -100,21 +108,34 @@ fun PornoHaxApp(host: UiHost) {
             .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding()
     ) {
-        if (wide) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = drawerState.isOpen,
+            drawerContent = {
+                ModalDrawerSheet(drawerContainerColor = DrawerColor) { DrawerBody(dest, select) }
+            },
+        ) {
             Row(Modifier.fillMaxSize()) {
-                Surface(color = DrawerColor, modifier = Modifier.width(300.dp).fillMaxHeight()) {
-                    DrawerBody(dest, select)
+                NavigationRail(containerColor = DrawerColor, modifier = Modifier.fillMaxHeight()) {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(Icons.Filled.Menu, contentDescription = "Menu")
+                    }
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                    ) {
+                        Dest.values().forEach { d ->
+                            NavigationRailItem(
+                                selected = d == dest,
+                                onClick = { select(d) },
+                                icon = { Icon(if (d == dest) d.on else d.off, contentDescription = d.label) },
+                                label = { Text(d.label) },
+                                alwaysShowLabel = false,
+                            )
+                        }
+                    }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) { content() }
-            }
-        } else {
-            ModalNavigationDrawer(
-                drawerState = drawerState,
-                drawerContent = {
-                    ModalDrawerSheet(drawerContainerColor = DrawerColor) { DrawerBody(dest, select) }
-                },
-            ) {
-                Box(Modifier.fillMaxSize()) { content() }
             }
         }
     }
@@ -291,25 +312,51 @@ private fun appLabel(ctx: Context, pkg: String): String? = runCatching {
 private fun AppPickerDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val apps = remember { loadLaunchableApps(ctx) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Select an Application") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(apps) { app ->
-                    ListItem(
-                        headlineContent = { Text(app.label) },
-                        supportingContent = { Text(app.pkg) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable { onPick(app.pkg) },
-                    )
+    var query by remember { mutableStateOf("") }
+    val shown = apps.filter { it.label.contains(query, true) || it.pkg.contains(query, true) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.ArrowBack, "Back") }
+                    Text("Select an Application", style = MaterialTheme.typography.titleLarge)
+                }
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search for applications") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                )
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(shown, key = { it.pkg }) { app ->
+                        val icon = remember(app.pkg) {
+                            runCatching {
+                                ctx.packageManager.getApplicationIcon(app.pkg).toBitmap(96, 96).asImageBitmap()
+                            }.getOrNull()
+                        }
+                        ListItem(
+                            leadingContent = {
+                                if (icon != null) Image(icon, null, Modifier.size(42.dp))
+                                else Spacer(Modifier.size(42.dp))
+                            },
+                            headlineContent = { Text(app.label) },
+                            supportingContent = { Text(app.pkg) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable { onPick(app.pkg) },
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+    }
 }
 
 @Composable
@@ -326,12 +373,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         confirmButton = {},
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = {
-            Box(
-                Modifier.size(70.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFFFD8E4)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Router, null, tint = Color(0xFFB69DF8), modifier = Modifier.size(44.dp))
-            }
+            Image(painterResource(R.drawable.icon), APP_NAME, Modifier.size(88.dp))
         },
         title = { Text(APP_NAME, textAlign = TextAlign.Center) },
         text = {
@@ -341,6 +383,11 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 LinkLine("Licensed under ", "AGPLv3", LICENSE_URL)
                 LinkLine("View our source code on ", "GitHub", GITHUB_URL)
                 LinkLine("Join our ", "Discord", DISCORD_URL)
+                Spacer(Modifier.height(16.dp))
+                Text("ProtoHax open source code by Hax0r", textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium)
+                Text("Revived by DqrkNovaJS", textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium)
             }
         },
     )
