@@ -8,13 +8,15 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: |
+            8
+            17
       - uses: gradle/actions/setup-gradle@v4
       - name: Compilar
         run: |
           set -o pipefail
           sed -i 's/\r$//' gradlew
-          bash ./gradlew :app:assembleRelease --no-configuration-cache --continue --stacktrace 2>&1 | tee build.log
+          bash ./gradlew :app:assembleRelease --no-configuration-cache --continue --stacktrace -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64 2>&1 | tee build.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
