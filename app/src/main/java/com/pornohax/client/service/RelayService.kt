@@ -21,6 +21,7 @@ class RelayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val host = intent?.getStringExtra("host") ?: return START_NOT_STICKY
         val port = intent.getIntExtra("port", 19132)
+        val gamePackage = intent.getStringExtra("package") ?: "com.mojang.minecraftpe"
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("relay", "Relay", NotificationManager.IMPORTANCE_LOW))
         val note = Notification.Builder(this, "relay").setContentTitle("Relay activo")
@@ -46,7 +47,7 @@ class RelayService : Service() {
                 }
                 relay = r
                 PornoHaxVpnService.serverDetected = { h, p -> r.retarget(PornoHaxAddress(h, p)) }
-                PornoHaxVpnService.start(this, listOf(host), 19132, "com.mojang.minecraftpe")
+                PornoHaxVpnService.start(this, listOf(host), 19132, gamePackage)
             }.onFailure { android.util.Log.e("Relay", "start failed", it); stopSelf() }
         }
         return START_NOT_STICKY

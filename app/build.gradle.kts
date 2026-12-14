@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -13,6 +14,10 @@ android {
         targetSdk = 35
         versionCode = 4
         versionName = "1.4.5"
+    }
+
+    buildFeatures {
+        compose = true
     }
 
     buildTypes {
@@ -74,6 +79,16 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.runtime)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.minecraft.auth)
     implementation(libs.okhttp)
     implementation(project(":relay"))

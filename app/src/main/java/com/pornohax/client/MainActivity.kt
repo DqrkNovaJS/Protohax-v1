@@ -1,53 +1,114 @@
 package com.pornohax.client
 
-import android.app.Activity
+import android.app.Dialog
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
-import android.widget.*
-import com.pornohax.client.service.RelayService
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.pornohax.client.relay.util.authorize
+import com.pornohax.client.service.PornoHaxVpnService
+import com.pornohax.client.service.RelayService
+import com.pornohax.client.ui.PornoHaxApp
+import com.pornohax.client.ui.PornoHaxTheme
+import com.pornohax.client.ui.UiHost
 import java.io.File
 import kotlin.concurrent.thread
 
-class MainActivity : Activity() {
-    private lateinit var host: EditText
-    private lateinit var port: EditText
+class MainActivity : ComponentActivity(), UiHost {
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
-        host = EditText(this).apply { hint = "Servidor" }
-        port = EditText(this).apply { setText("19132"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; setPadding(40, 40, 40, 40)
+    override var hasAccount: Boolean by mutableStateOf(false)
+    override var connected: Boolean by mutableStateOf(false)
+
+    private var connectStartedAt = 0L
+    private var pending: Triple<String, Int, String>? = null
+    private var loginDialog: Dialog? = null
+
+    private val vpnPermission =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val p = pending
+            pending = null
+            if (result.resultCode == RESULT_OK && p != null) startRelay(p.first, p.second, p.third)
         }
-        fun button(text: String, action: () -> Unit) =
-            Button(this).apply { this.text = text; setOnClickListener { action() } }
-        listOf(host, port,
-            button("Iniciar sesión Microsoft") { login() },
-            button("Conectar") {
-                val ask = VpnService.prepare(this)
-                if (ask != null) startActivityForResult(ask, 1) else connect()
-            },
-            button("Detener") { stopService(Intent(this, RelayService::class.java)) }
-        ).forEach { box.addView(it) }
-        setContentView(box)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        hasAccount = accountFile().exists()
+        connected = PornoHaxVpnService.isRunning
+        setContent { PornoHaxTheme { PornoHaxApp(this) } }
     }
 
-    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
-        if (code == 1 && result == RESULT_OK) connect()
+    override fun onResume() {
+        super.onResume()
+        hasAccount = accountFile().exists()
+        if (PornoHaxVpnService.isRunning) connected = true
+        else if (connected && System.currentTimeMillis() - connectStartedAt > 10_000) connected = false
     }
 
-    private fun connect() {
-        val h = host.text.toString().trim()
-        if (h.isEmpty()) return
-        startForegroundService(Intent(this, RelayService::class.java)
-            .putExtra("host", h).putExtra("port", port.text.toString().toIntOrNull() ?: 19132))
+    private fun accountFile() = File(filesDir, "account.json")
+
+    // ── Conexión ──
+
+    override fun connect(host: String, port: Int, pkg: String) {
+        val ask = VpnService.prepare(this)
+        if (ask != null) {
+            pending = Triple(host, port, pkg)
+            vpnPermission.launch(ask)
+        } else {
+            startRelay(host, port, pkg)
+        }
     }
 
-    private var loginDialog: android.app.Dialog? = null
+    private fun startRelay(host: String, port: Int, pkg: String) {
+        startForegroundService(
+            Intent(this, RelayService::class.java)
+                .putExtra("host", host)
+                .putExtra("port", port)
+                .putExtra("package", pkg)
+        )
+        connectStartedAt = System.currentTimeMillis()
+        connected = true
+    }
 
-    /** Login de Microsoft dentro de la app, como en PornoHax. */
+    override fun disconnect() {
+        stopService(Intent(this, RelayService::class.java))
+        connected = false
+    }
+
+    // ── Cuenta Microsoft ──
+
+    override fun logout() {
+        accountFile().delete()
+        hasAccount = false
+    }
+
+    override fun login() {
+        thread {
+            runCatching {
+                authorize(cache = true, file = accountFile()) { code ->
+                    runOnUiThread { showLogin(code.directVerificationUri) }
+                }
+            }.onSuccess {
+                runOnUiThread {
+                    loginDialog?.dismiss()
+                    hasAccount = true
+                    Toast.makeText(this, "Sesión guardada", Toast.LENGTH_LONG).show()
+                }
+            }.onFailure { e ->
+                runOnUiThread {
+                    loginDialog?.dismiss()
+                    Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    /** Login de Microsoft dentro de la app. */
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     private fun showLogin(url: String) {
         android.webkit.CookieManager.getInstance().removeAllCookies(null)
@@ -56,18 +117,9 @@ class MainActivity : Activity() {
             webViewClient = android.webkit.WebViewClient()
             loadUrl(url)
         }
-        loginDialog = android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar).apply {
+        loginDialog = Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar).apply {
             setContentView(web)
             show()
         }
-    }
-
-    private fun login() = thread {
-        runCatching {
-            authorize(cache = true, file = File(filesDir, "account.json")) { code ->
-                runOnUiThread { showLogin(code.directVerificationUri) }
-            }
-        }.onSuccess { runOnUiThread { loginDialog?.dismiss(); Toast.makeText(this, "Sesión guardada", Toast.LENGTH_LONG).show() } }
-            .onFailure { e -> runOnUiThread { Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show() } }
     }
 }
