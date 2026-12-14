@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,7 +18,7 @@ jobs:
         run: |
           set -o pipefail
           sed -i 's/\r$//' gradlew
-          bash ./gradlew :app:assembleRelease --no-configuration-cache --continue --stacktrace -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64 2>&1 | tee build.log
+          bash ./gradlew :app:assembleRelease --no-configuration-cache --stacktrace -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64 2>&1 | tee build.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -24,3 +26,9 @@ jobs:
           path: |
             app/build/outputs/apk/release/*.apk
             build.log
+          if-no-files-found: error
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          files: app/build/outputs/apk/release/*.apk
