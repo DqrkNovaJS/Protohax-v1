@@ -22,6 +22,8 @@ import com.pornohax.client.ui.UiHost
 import java.io.File
 import kotlin.concurrent.thread
 
+private var crashHandlerSet = false
+
 class MainActivity : ComponentActivity(), UiHost {
 
     override var hasAccount: Boolean by mutableStateOf(false)
@@ -49,6 +51,8 @@ class MainActivity : ComponentActivity(), UiHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        catchCrashes()
+        showLastCrash()
         hasAccount = accountFile().exists()
         connected = PornoHaxVpnService.isRunning
         setContent { PornoHaxTheme { PornoHaxApp(this) } }
@@ -59,6 +63,34 @@ class MainActivity : ComponentActivity(), UiHost {
         hasAccount = accountFile().exists()
         if (PornoHaxVpnService.isRunning) connected = true
         else if (connected && System.currentTimeMillis() - connectStartedAt > 10_000) connected = false
+    }
+
+    /** Guarda el error de cualquier cierre inesperado para poder copiarlo al volver a abrir. */
+    private fun catchCrashes() {
+        if (crashHandlerSet) return
+        crashHandlerSet = true
+        val file = File(applicationContext.filesDir, "crash.txt")
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { file.writeText(error.stackTraceToString().take(8000)) }
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
+    private fun showLastCrash() {
+        val file = File(filesDir, "crash.txt")
+        if (!file.exists()) return
+        val text = file.readText()
+        file.delete()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Último error")
+            .setMessage(text)
+            .setPositiveButton("Copiar") { _, _ ->
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("error", text))
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
     }
 
     private fun accountFile() = File(filesDir, "account.json")

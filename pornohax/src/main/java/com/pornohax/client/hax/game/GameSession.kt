@@ -88,16 +88,21 @@ class GameSession : MinecraftRelayPacketListener {
 
 			val blockTask = thread {
 				val blockDefinitions = BlockMapping.Provider.craftMapping(protocolVersion)
-				netSession.peer.codecHelper.blockDefinitions = blockDefinitions
-				netSession.client?.peer?.codecHelper?.blockDefinitions = blockDefinitions
+				// Sin datos no se pisan las definiciones que ya puso el relay.
+				if (BlockMapping.Provider.hasData) {
+					netSession.peer.codecHelper.blockDefinitions = blockDefinitions
+					netSession.client?.peer?.codecHelper?.blockDefinitions = blockDefinitions
+				}
 
 				blockMapping = blockDefinitions
 			}
 
 			backgroundTask = thread {
 				val itemDefinitions = ItemMapping.Provider.craftMapping(protocolVersion)
-				netSession.peer.codecHelper.itemDefinitions = itemDefinitions
-				netSession.client?.peer?.codecHelper?.itemDefinitions = itemDefinitions
+				if (ItemMapping.Provider.hasData) {
+					netSession.peer.codecHelper.itemDefinitions = itemDefinitions
+					netSession.client?.peer?.codecHelper?.itemDefinitions = itemDefinitions
+				}
 
 				itemMapping = itemDefinitions
 

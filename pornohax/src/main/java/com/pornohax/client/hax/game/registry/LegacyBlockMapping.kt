@@ -10,11 +10,13 @@ object LegacyBlockMapping {
 	private val stateToBlockMap: Map<Int, BlockDefinition>
 
 	init {
-		val inputStream = GZIPInputStream(MappingProvider::class.java.getResourceAsStream("/assets/mcpedata/legacy_block_states.nbt.gz"))
-		val nbtStream = NBTInputStream(NetworkDataInputStream(inputStream))
 		val stateToBlock = mutableMapOf<Int, BlockDefinition>()
+		val inputStream = MappingProvider::class.java
+			.getResourceAsStream("/assets/mcpedata/legacy_block_states.nbt.gz")
+			?.let { GZIPInputStream(it) }
+		val nbtStream = inputStream?.let { NBTInputStream(NetworkDataInputStream(it)) }
 
-		while (inputStream.available() > 0) {
+		while (inputStream != null && nbtStream != null && inputStream.available() > 0) {
 			val tag = nbtStream.readTag() as NbtMap
 			val name = tag.getString("name")
 			val id = tag.getShort("id")
