@@ -37,6 +37,10 @@ class GameSession : MinecraftRelayPacketListener {
 		private set
     var blockMapping = BlockMapping.Provider.emptyMapping()
 
+	/** (ids secuenciales, ids hasheados) armados con la paleta del relay cuando faltan los assets de mcpedata. */
+	@Volatile
+	private var relayBlockMappings: Pair<BlockMapping, BlockMapping>? = null
+
     val netSessionInitialized: Boolean
         get() = this::netSession.isInitialized
 
@@ -64,9 +68,13 @@ class GameSession : MinecraftRelayPacketListener {
 			if (packet.itemDefinitions.isNotEmpty()) {
 				itemMapping.registerCustomItems(packet.itemDefinitions)
 			}
+			// Sin assets/mcpedata el mapa de bloques sale vacío: se usa la paleta preparada al hacer login.
+			if (!BlockMapping.Provider.hasData) {
+				relayBlockMappings?.let { blockMapping = if (packet.isBlockNetworkIdsHashed) it.second else it.first }
+			}
 			if (packet.blockProperties.isNotEmpty()) {
 				blockMapping.registerCustomBlocks(packet.blockProperties, packet.isBlockNetworkIdsHashed)
-			} else {
+			} else if (BlockMapping.Provider.hasData) {
 				blockMapping.setRuntimeIdHashed(packet.isBlockNetworkIdsHashed)
 			}
 
@@ -92,6 +100,12 @@ class GameSession : MinecraftRelayPacketListener {
 				if (BlockMapping.Provider.hasData) {
 					netSession.peer.codecHelper.blockDefinitions = blockDefinitions
 					netSession.client?.peer?.codecHelper?.blockDefinitions = blockDefinitions
+				}
+
+				if (!BlockMapping.Provider.hasData) {
+					relayBlockMappings = runCatching { BlockMapping.Provider.fromPalette() }
+						.onFailure { logInfo("block palette fallback failed: $it") }
+						.getOrNull()
 				}
 
 				blockMapping = blockDefinitions

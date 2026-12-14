@@ -3,6 +3,8 @@ package com.pornohax.client.hax.game.registry
 import com.pornohax.client.hax.game.utils.BlockHashFNV32
 import org.cloudburstmc.nbt.NBTInputStream
 import org.cloudburstmc.nbt.NbtMap
+import org.cloudburstmc.nbt.NbtType
+import org.cloudburstmc.nbt.NbtUtils
 import org.cloudburstmc.nbt.util.stream.NetworkDataInputStream
 import org.cloudburstmc.protocol.bedrock.data.BlockPropertyData
 import org.cloudburstmc.protocol.common.DefinitionRegistry
@@ -97,6 +99,16 @@ class BlockMapping(val protocol: Short, private val runtimeToGameMap: MutableMap
 		}
 	}
 
+	/** Carga una paleta completa (nombre + estados) calculando los runtime id según [hashed]. */
+	fun loadDefinitions(definitions: List<BlockDefinition>, hashed: Boolean) {
+		runtimeIdHashed = hashed
+		updateRuntimeId(definitions)
+		if (hashed) {
+			// En modo hasheado updateRuntimeId no calcula el id del aire.
+			airId = getRuntimeByIdentifier(Provider.AIR_IDENTIFIER)
+		}
+	}
+
 	fun setRuntimeIdHashed(hashed: Boolean) {
 		if (runtimeIdHashed != hashed) return
 		runtimeIdHashed = hashed
@@ -138,6 +150,34 @@ class BlockMapping(val protocol: Short, private val runtimeToGameMap: MutableMap
 
 		override fun emptyMapping(): BlockMapping {
 			return BlockMapping(0, mutableMapOf(), 0)
+		}
+
+		/**
+		 * Respaldo cuando el proyecto no trae assets/mcpedata (el zip solo tiene music.nbs): arma el
+		 * mapa de bloques con la paleta general que ya viene en el relay (nbt/block_palette.nbt).
+		 * Sin esto el mundo se leería entero como "unknown" y BlockFly, Surround, Miner, etc. no
+		 * verían ningún bloque. Devuelve (ids secuenciales, ids hasheados); el que se usa depende de
+		 * lo que diga el servidor en el StartGame. Es pesado: llamarlo desde un hilo de fondo.
+		 */
+		fun fromPalette(): Pair<BlockMapping, BlockMapping>? {
+			val states = loadPaletteStates() ?: return null
+			return buildFromPalette(states, false) to buildFromPalette(states, true)
+		}
+
+		private fun loadPaletteStates(): List<Pair<String, NbtMap>>? {
+			val stream = BlockMapping::class.java.classLoader?.getResourceAsStream("nbt/block_palette.nbt") ?: return null
+			val tag = NbtUtils.createGZIPReader(stream).use { it.readTag() }
+			val blocks = (tag as? NbtMap)?.getList("blocks", NbtType.COMPOUND) ?: return null
+			if (blocks.isEmpty()) return null
+			return blocks.map { it.getString("name") to it.getCompound("states", NbtMap.EMPTY) }
+		}
+
+		// Cada mapa necesita sus propios BlockDefinition: el runtime id se escribe dentro de ellos.
+		private fun buildFromPalette(states: List<Pair<String, NbtMap>>, hashed: Boolean): BlockMapping {
+			// El protocolo tiene que ser >= 503 para que registerCustomBlocks acepte bloques custom.
+			return BlockMapping(589, mutableMapOf(), 0).also { mapping ->
+				mapping.loadDefinitions(states.map { (name, blockStates) -> BlockDefinition(0, name, blockStates) }, hashed)
+			}
 		}
     }
 

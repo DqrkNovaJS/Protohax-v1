@@ -62,6 +62,16 @@ class PornoHaxRelaySession internal constructor(
         }
     }
 
+    /** true si algun listener (los modulos) cambio el contenido del paquete ya decodificado. */
+    private fun anyModified(packet: BedrockPacket, fromClient: Boolean): Boolean =
+        listeners.any {
+            try {
+                it.isModified(packet, fromClient)
+            } catch (e: Throwable) {
+                false
+            }
+        }
+
     fun clientBound(packet: BedrockPacket) {
         server.sendPacket(packet)
     }
@@ -121,14 +131,19 @@ class PornoHaxRelaySession internal constructor(
                 }
             }
 
-            val buffer = wrapper.packetBuffer
-                .retainedSlice()
-                .skipBytes(wrapper.headerLength)
+            if (anyModified(wrapper.packet, true)) {
+                // Un modulo cambio el paquete: se vuelve a codificar (los bytes originales ya no sirven).
+                serverBound(wrapper.packet)
+            } else {
+                val buffer = wrapper.packetBuffer
+                    .retainedSlice()
+                    .skipBytes(wrapper.headerLength)
 
-            val unknownPacket = UnknownPacket()
-            unknownPacket.payload = buffer
-            unknownPacket.packetId = wrapper.packetId
-            serverBound(unknownPacket)
+                val unknownPacket = UnknownPacket()
+                unknownPacket.payload = buffer
+                unknownPacket.packetId = wrapper.packetId
+                serverBound(unknownPacket)
+            }
 
             listeners.forEach { listener ->
                 try {
@@ -173,14 +188,19 @@ class PornoHaxRelaySession internal constructor(
                 }
             }
 
-            val buffer = wrapper.packetBuffer
-                .retainedSlice()
-                .skipBytes(wrapper.headerLength)
+            if (anyModified(wrapper.packet, false)) {
+                // Un modulo cambio el paquete: se vuelve a codificar (los bytes originales ya no sirven).
+                clientBound(wrapper.packet)
+            } else {
+                val buffer = wrapper.packetBuffer
+                    .retainedSlice()
+                    .skipBytes(wrapper.headerLength)
 
-            val unknownPacket = UnknownPacket()
-            unknownPacket.payload = buffer
-            unknownPacket.packetId = wrapper.packetId
-            clientBound(unknownPacket)
+                val unknownPacket = UnknownPacket()
+                unknownPacket.payload = buffer
+                unknownPacket.packetId = wrapper.packetId
+                clientBound(unknownPacket)
+            }
 
             listeners.forEach { listener ->
                 try {

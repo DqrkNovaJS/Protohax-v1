@@ -83,8 +83,11 @@ class ModuleOverlay(private val context: Context) {
 
     /** Activa o desactiva sin tumbar la app si el módulo falla (p. ej. sin servidor todavía). */
     private fun toggle(module: CheatModule) {
-        runCatching { module.toggle() }
-            .onFailure { Log.w("Overlay", "toggle ${module.name} failed", it) }
+        runCatching { PornoHax.toggle(module) }
+            .onFailure {
+                Log.w("Overlay", "toggle ${module.name} failed", it)
+                PornoHax.chat("§c${module.name} falló: ${it.message ?: it.javaClass.simpleName}")
+            }
     }
 
     private fun setShortcut(module: CheatModule, enabled: Boolean) {
