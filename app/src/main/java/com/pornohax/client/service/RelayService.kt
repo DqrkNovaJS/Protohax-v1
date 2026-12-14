@@ -9,12 +9,15 @@ import com.pornohax.client.relay.address.PornoHaxAddress
 import com.pornohax.client.relay.listener.*
 import com.pornohax.client.relay.util.authorize
 import com.pornohax.client.relay.util.captureGamePacket
+import com.pornohax.client.ui.ModuleOverlay
 import java.io.File
 import kotlin.concurrent.thread
 
 /** Relay sin módulos: solo login, códec, definiciones y Transfer. No altera la jugabilidad. */
 class RelayService : Service() {
     private var relay: com.pornohax.client.relay.PornoHaxRelay? = null
+
+    private val overlay by lazy { ModuleOverlay(this) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -32,6 +35,7 @@ class RelayService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_upload).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(1, note)
+        overlay.show()
 
         thread {
             runCatching {
@@ -58,6 +62,7 @@ class RelayService : Service() {
     }
 
     override fun onDestroy() {
+        overlay.hide()
         PornoHaxVpnService.stop(this)
         PornoHaxVpnService.serverDetected = null
         val r = relay

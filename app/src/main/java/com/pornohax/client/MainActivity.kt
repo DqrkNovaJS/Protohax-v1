@@ -2,8 +2,10 @@ package com.pornohax.client
 
 import android.app.Dialog
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -36,6 +38,15 @@ class MainActivity : ComponentActivity(), UiHost {
             if (result.resultCode == RESULT_OK && p != null) startRelay(p)
         }
 
+    private val overlayPermission =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            val p = pending ?: return@registerForActivityResult
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Sin el permiso no aparecerá el botón flotante", Toast.LENGTH_LONG).show()
+            }
+            askVpn(p)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         hasAccount = accountFile().exists()
@@ -55,11 +66,23 @@ class MainActivity : ComponentActivity(), UiHost {
     // ── Conexión ──
 
     override fun connect(pkg: String) {
+        if (!Settings.canDrawOverlays(this)) {
+            pending = pkg
+            overlayPermission.launch(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        } else {
+            askVpn(pkg)
+        }
+    }
+
+    private fun askVpn(pkg: String) {
         val ask = VpnService.prepare(this)
         if (ask != null) {
             pending = pkg
             vpnPermission.launch(ask)
         } else {
+            pending = null
             startRelay(pkg)
         }
     }
